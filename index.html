@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Mem0 GTM Agent Pipeline</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: #0d0f14;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 20px 60px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 48px;
+    }
+
+    header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, #a78bfa, #38bdf8, #34d399);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: -0.5px;
+    }
+
+    header p {
+      margin-top: 8px;
+      color: #64748b;
+      font-size: 0.95rem;
+    }
+
+    /* ── Pipeline wrapper ── */
+    .pipeline {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+      width: 100%;
+      max-width: 900px;
+    }
+
+    /* ── Individual node ── */
+    .node {
+      position: relative;
+      width: 340px;
+      border-radius: 16px;
+      padding: 22px 26px;
+      cursor: pointer;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+      border: 1px solid rgba(255,255,255,0.08);
+      backdrop-filter: blur(4px);
+      user-select: none;
+    }
+
+    .node:hover {
+      transform: translateY(-4px) scale(1.02);
+      filter: brightness(1.12);
+    }
+
+    .node:active { transform: scale(0.98); }
+
+    .node .step-badge {
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      opacity: 0.75;
+      margin-bottom: 6px;
+    }
+
+    .node h2 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .node p {
+      font-size: 0.8rem;
+      opacity: 0.82;
+      line-height: 1.5;
+    }
+
+    .node .click-hint {
+      margin-top: 10px;
+      font-size: 0.7rem;
+      opacity: 0.5;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* ── Connectors ── */
+    .connector {
+      width: 2px;
+      height: 36px;
+      background: linear-gradient(to bottom, rgba(255,255,255,0.15), rgba(255,255,255,0.35));
+      position: relative;
+    }
+
+    .connector::after {
+      content: '';
+      position: absolute;
+      bottom: -1px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      border-left: 5px solid transparent;
+      border-right: 5px solid transparent;
+      border-top: 7px solid rgba(255,255,255,0.35);
+    }
+
+    /* ── Split row (4a + 4b) ── */
+    .split-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 32px;
+      position: relative;
+      width: 100%;
+      justify-content: center;
+    }
+
+    .split-row .branch {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* Horizontal fork arms */
+    .fork {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      justify-content: center;
+    }
+
+    .fork-arms {
+      display: flex;
+      width: 712px;         /* matches 2×340 + 32 gap */
+      justify-content: center;
+      align-items: flex-start;
+      position: relative;
+    }
+
+    .fork-arms::before {
+      /* horizontal bar */
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 372px;
+      height: 2px;
+      background: rgba(255,255,255,0.25);
+    }
+
+    .fork-arm {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      flex: 1;
+      max-width: 356px;
+    }
+
+    .fork-arm .arm-line {
+      width: 2px;
+      height: 36px;
+      background: linear-gradient(to bottom, rgba(255,255,255,0.25), rgba(255,255,255,0.35));
+      position: relative;
+    }
+
+    .fork-arm .arm-line::after {
+      content: '';
+      position: absolute;
+      bottom: -1px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      border-left: 5px solid transparent;
+      border-right: 5px solid transparent;
+      border-top: 7px solid rgba(255,255,255,0.35);
+    }
+
+    /* merge arms into step 5 */
+    .merge-arms {
+      display: flex;
+      width: 712px;
+      justify-content: center;
+      align-items: flex-end;
+      position: relative;
+    }
+
+    .merge-arms::before {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 372px;
+      height: 2px;
+      background: rgba(255,255,255,0.25);
+    }
+
+    .merge-arm {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      flex: 1;
+      max-width: 356px;
+    }
+
+    .merge-arm .arm-line {
+      width: 2px;
+      height: 36px;
+      background: linear-gradient(to bottom, rgba(255,255,255,0.35), rgba(255,255,255,0.25));
+    }
+
+    /* ── Color themes ── */
+    .purple  { background: linear-gradient(135deg, #3b1f6e 0%, #2d1b57 100%); box-shadow: 0 0 0 1px rgba(167,139,250,0.25), 0 8px 32px rgba(139,92,246,0.2); }
+    .purple  .step-badge { color: #c4b5fd; }
+    .purple:hover  { box-shadow: 0 0 0 1px rgba(167,139,250,0.5), 0 16px 48px rgba(139,92,246,0.35); }
+
+    .teal    { background: linear-gradient(135deg, #0d3d38 0%, #0a2e2b 100%); box-shadow: 0 0 0 1px rgba(45,212,191,0.25), 0 8px 32px rgba(20,184,166,0.2); }
+    .teal    .step-badge { color: #5eead4; }
+    .teal:hover    { box-shadow: 0 0 0 1px rgba(45,212,191,0.5), 0 16px 48px rgba(20,184,166,0.35); }
+
+    .coral   { background: linear-gradient(135deg, #6b2315 0%, #521a10 100%); box-shadow: 0 0 0 1px rgba(251,146,60,0.25), 0 8px 32px rgba(249,115,22,0.2); }
+    .coral   .step-badge { color: #fdba74; }
+    .coral:hover   { box-shadow: 0 0 0 1px rgba(251,146,60,0.5), 0 16px 48px rgba(249,115,22,0.35); }
+
+    .amber   { background: linear-gradient(135deg, #5c3a00 0%, #452c00 100%); box-shadow: 0 0 0 1px rgba(251,191,36,0.25), 0 8px 32px rgba(245,158,11,0.2); }
+    .amber   .step-badge { color: #fcd34d; }
+    .amber:hover   { box-shadow: 0 0 0 1px rgba(251,191,36,0.5), 0 16px 48px rgba(245,158,11,0.35); }
+
+    .blue    { background: linear-gradient(135deg, #0f2d5c 0%, #0a2145 100%); box-shadow: 0 0 0 1px rgba(96,165,250,0.25), 0 8px 32px rgba(59,130,246,0.2); }
+    .blue    .step-badge { color: #93c5fd; }
+    .blue:hover    { box-shadow: 0 0 0 1px rgba(96,165,250,0.5), 0 16px 48px rgba(59,130,246,0.35); }
+
+    .green   { background: linear-gradient(135deg, #0d4028 0%, #092f1e 100%); box-shadow: 0 0 0 1px rgba(52,211,153,0.25), 0 8px 32px rgba(16,185,129,0.2); }
+    .green   .step-badge { color: #6ee7b7; }
+    .green:hover   { box-shadow: 0 0 0 1px rgba(52,211,153,0.5), 0 16px 48px rgba(16,185,129,0.35); }
+
+    .gray    { background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); box-shadow: 0 0 0 1px rgba(148,163,184,0.25), 0 8px 32px rgba(100,116,139,0.2); width: 420px; }
+    .gray    .step-badge { color: #cbd5e1; }
+    .gray:hover    { box-shadow: 0 0 0 1px rgba(148,163,184,0.5), 0 16px 48px rgba(100,116,139,0.35); }
+
+    /* ── Modal overlay ── */
+    .overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.65);
+      backdrop-filter: blur(6px);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .overlay.active { display: flex; }
+
+    .modal {
+      background: #161b27;
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 20px;
+      padding: 36px;
+      max-width: 480px;
+      width: 90%;
+      position: relative;
+      animation: popIn 0.22s cubic-bezier(0.34,1.56,0.64,1);
+    }
+
+    @keyframes popIn {
+      from { transform: scale(0.88); opacity: 0; }
+      to   { transform: scale(1);    opacity: 1; }
+    }
+
+    .modal-close {
+      position: absolute;
+      top: 16px; right: 20px;
+      background: none;
+      border: none;
+      color: #64748b;
+      font-size: 1.4rem;
+      cursor: pointer;
+      line-height: 1;
+      transition: color 0.15s;
+    }
+    .modal-close:hover { color: #e2e8f0; }
+
+    .modal-badge {
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .modal h3 {
+      font-size: 1.3rem;
+      font-weight: 700;
+      margin-bottom: 14px;
+    }
+
+    .modal-section {
+      margin-bottom: 16px;
+    }
+
+    .modal-section h4 {
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: #64748b;
+      margin-bottom: 8px;
+    }
+
+    .modal-section ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .modal-section ul li {
+      font-size: 0.88rem;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      line-height: 1.5;
+    }
+
+    .modal-section ul li::before {
+      content: '→';
+      flex-shrink: 0;
+      opacity: 0.5;
+    }
+
+    .modal-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .tag {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+
+    /* pulse ring on outcome */
+    .outcome-wrap {
+      position: relative;
+    }
+    .outcome-wrap::before, .outcome-wrap::after {
+      content: '';
+      position: absolute;
+      inset: -6px;
+      border-radius: 22px;
+      border: 1px solid rgba(148,163,184,0.15);
+      animation: pulse 3s ease-in-out infinite;
+    }
+    .outcome-wrap::after { animation-delay: 1.5s; }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 0.6; }
+      50%       { transform: scale(1.03); opacity: 0.1; }
+    }
+
+    footer {
+      margin-top: 52px;
+      color: #334155;
+      font-size: 0.75rem;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Mem0 GTM Agent Pipeline</h1>
+  <p>Click any node to explore details &nbsp;·&nbsp; Persistent memory layer for AI agents</p>
+</header>
+
+<div class="pipeline">
+
+  <!-- Step 1 -->
+  <div class="node purple" onclick="openModal('step1')" role="button" tabindex="0" aria-label="Step 1: Reel Script">
+    <div class="step-badge">Step 1</div>
+    <h2>🎬 Reel Script</h2>
+    <p>Hook → Problem → Solution → CTA. Craft a punchy 30–60 s script that speaks directly to developers.</p>
+    <div class="click-hint">🔍 Click for details</div>
+  </div>
+
+  <div class="connector"></div>
+
+  <!-- Step 2 -->
+  <div class="node teal" onclick="openModal('step2')" role="button" tabindex="0" aria-label="Step 2: Video Creation">
+    <div class="step-badge">Step 2</div>
+    <h2>🎥 Video Creation</h2>
+    <p>Produce the reel using Reve + Beeble. Canva or Runway as fallback options.</p>
+    <div class="click-hint">🔍 Click for details</div>
+  </div>
+
+  <div class="connector"></div>
+
+  <!-- Step 3 -->
+  <div class="node coral" onclick="openModal('step3')" role="button" tabindex="0" aria-label="Step 3: Instagram Post + Paid Ads">
+    <div class="step-badge">Step 3</div>
+    <h2>📲 Instagram Post + Paid Ads</h2>
+    <p>Boost the reel &amp; carousel to a developer audience via targeted Instagram ad campaigns.</p>
+    <div class="click-hint">🔍 Click for details</div>
+  </div>
+
+  <!-- Fork arms (Step 3 → 4a & 4b) -->
+  <div class="fork">
+    <div class="fork-arms">
+      <div class="fork-arm">
+        <div class="arm-line"></div>
+      </div>
+      <div class="fork-arm">
+        <div class="arm-line"></div>
+      </div>
+    </div>
+
+    <!-- Step 4a + 4b side-by-side -->
+    <div class="split-row">
+      <div class="branch">
+        <div class="node amber" onclick="openModal('step4a')" role="button" tabindex="0" aria-label="Step 4a: Influencer Outreach">
+          <div class="step-badge">Step 4a &nbsp;·&nbsp; Left Branch</div>
+          <h2>🤝 Influencer Outreach</h2>
+          <p>Find dev influencers via Google search &amp; Instagram bio keywords, then pitch Mem0.</p>
+          <div class="click-hint">🔍 Click for details</div>
+        </div>
+      </div>
+
+      <div class="branch">
+        <div class="node blue" onclick="openModal('step4b')" role="button" tabindex="0" aria-label="Step 4b: LinkedIn Post">
+          <div class="step-badge">Step 4b &nbsp;·&nbsp; Right Branch</div>
+          <h2>💼 LinkedIn Post</h2>
+          <p>Publish developer thought-leadership content positioning Mem0 as the memory standard.</p>
+          <div class="click-hint">🔍 Click for details</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Merge arms (4a & 4b → Step 5) -->
+    <div class="merge-arms">
+      <div class="merge-arm"><div class="arm-line"></div></div>
+      <div class="merge-arm"><div class="arm-line"></div></div>
+    </div>
+  </div>
+
+  <!-- Step 5 -->
+  <div class="node green" onclick="openModal('step5')" role="button" tabindex="0" aria-label="Step 5: Email Outreach">
+    <div class="step-badge">Step 5</div>
+    <h2>✉️ Email Outreach</h2>
+    <p>Send personalized partnership requests to influencers &amp; developers surfaced in steps 4a/4b.</p>
+    <div class="click-hint">🔍 Click for details</div>
+  </div>
+
+  <div class="connector"></div>
+
+  <!-- Final Outcome -->
+  <div class="outcome-wrap">
+    <div class="node gray" onclick="openModal('outcome')" role="button" tabindex="0" aria-label="Final Outcome">
+      <div class="step-badge">🏁 Final Outcome</div>
+      <h2>🚀 Developer Awareness + Adoption</h2>
+      <p>All pipeline branches converge here. Mem0 becomes the go-to persistent memory layer for AI builders.</p>
+      <div class="click-hint">🔍 Click for details</div>
+    </div>
+  </div>
+
+</div>
+
+<footer>Mem0 GTM Pipeline · Built for developer-first growth · 2025</footer>
+
+<!-- Modal Overlay -->
+<div class="overlay" id="overlay" onclick="closeOnOverlay(event)">
+  <div class="modal" id="modal">
+    <button class="modal-close" onclick="closeModal()" aria-label="Close">✕</button>
+    <div class="modal-badge" id="modal-badge"></div>
+    <h3 id="modal-title"></h3>
+    <div id="modal-body"></div>
+  </div>
+</div>
+
+<script>
+  const data = {
+    step1: {
+      badge: '🎬 Step 1 — Reel Script',
+      color: '#a78bfa',
+      title: 'Crafting the Reel Script',
+      sections: [
+        {
+          heading: 'Script Structure',
+          items: [
+            'Hook (0–3 s): Bold claim — "AI agents forget everything after the chat ends."',
+            'Problem (3–10 s): Developers lose session context, costing retention & UX.',
+            'Solution (10–22 s): Mem0 gives your agent persistent, personalized memory.',
+            'CTA (22–30 s): "Add Mem0 in 5 lines of code — link in bio."'
+          ]
+        },
+        {
+          heading: 'Best Practices',
+          items: [
+            'Keep it under 60 seconds for maximum Instagram completion rate.',
+            'Open on a code snippet or terminal to grab developer attention.',
+            'Use captions — 85% of reels are watched without sound.'
+          ]
+        }
+      ],
+      tags: ['Hook', 'Problem/Solution', 'Developer CTA', '30–60 s']
+    },
+    step2: {
+      badge: '🎥 Step 2 — Video Creation',
+      color: '#2dd4bf',
+      title: 'Producing the Video',
+      sections: [
+        {
+          heading: 'Primary Toolchain',
+          items: [
+            'Reve AI: AI-powered video generation with dev-friendly B-roll.',
+            'Beeble: Avatar & voiceover sync for a polished, human-feel presenter.'
+          ]
+        },
+        {
+          heading: 'Fallback Options',
+          items: [
+            'Canva Video: Quick template-based reels with code screen recordings.',
+            'Runway Gen-3: High-quality AI video generation for cinematic shots.'
+          ]
+        },
+        {
+          heading: 'Output Specs',
+          items: [
+            '9:16 vertical format, 1080×1920 px for Instagram Reels.',
+            'Subtitles burned in; Mem0 logo watermark at end.'
+          ]
+        }
+      ],
+      tags: ['Reve AI', 'Beeble', 'Canva', 'Runway', '1080×1920']
+    },
+    step3: {
+      badge: '📲 Step 3 — Instagram + Paid Ads',
+      color: '#fb923c',
+      title: 'Instagram Post & Paid Ad Campaign',
+      sections: [
+        {
+          heading: 'Content Mix',
+          items: [
+            'Reel: 30–60 s video from Step 2 posted as organic + boosted.',
+            'Carousel: 5–7 slides breaking down Mem0\'s memory API with code examples.'
+          ]
+        },
+        {
+          heading: 'Ad Targeting',
+          items: [
+            'Audience: Developers, AI/ML engineers, Python/Node devs aged 22–40.',
+            'Interests: LangChain, OpenAI, GitHub, RAG systems, LLM tooling.',
+            'Placement: Instagram Reels, Explore, Feed.'
+          ]
+        },
+        {
+          heading: 'Budget & KPIs',
+          items: [
+            'Start with $20–50/day test budget; optimize for link clicks & profile visits.',
+            'Track: CPM, link CTR, profile visits, bio-link clicks to docs.'
+          ]
+        }
+      ],
+      tags: ['Organic', 'Paid Boost', 'Carousel', 'Developer Targeting']
+    },
+    step4a: {
+      badge: '🤝 Step 4a — Influencer Outreach',
+      color: '#fbbf24',
+      title: 'Finding & Reaching Dev Influencers',
+      sections: [
+        {
+          heading: 'Discovery Methods',
+          items: [
+            'Google: Search "AI developer influencer site:instagram.com" + niche keywords.',
+            'Instagram Bio: Search hashtags #AIdev, #LLMtools, #MLengineer to find active creators.',
+            'Filter for: 5k–500k followers, high engagement rate (>3%), dev-focused content.'
+          ]
+        },
+        {
+          heading: 'Outreach Approach',
+          items: [
+            'DM + follow-up email within 48 hours for warm touch.',
+            'Lead with value: offer free Pro access, co-creation, or rev-share.',
+            'Personalise: reference a specific post they made about memory/context.'
+          ]
+        },
+        {
+          heading: 'Qualification Criteria',
+          items: [
+            'Audience is primarily developers or AI practitioners.',
+            'Posted about LLMs, agents, or AI tooling in the last 30 days.',
+            'Engagement over vanity metrics — comments beat likes.'
+          ]
+        }
+      ],
+      tags: ['Google Search', 'Instagram Bio', 'DM Outreach', 'Micro-Influencers']
+    },
+    step4b: {
+      badge: '💼 Step 4b — LinkedIn Post',
+      color: '#60a5fa',
+      title: 'Developer Thought Leadership on LinkedIn',
+      sections: [
+        {
+          heading: 'Content Angle',
+          items: [
+            '"Why AI agents forget — and how we\'re fixing it with Mem0."',
+            'Share a real metric: e.g., "Users with memory have 3× higher retention."',
+            'Tell the story of a developer use case (agent, chatbot, copilot).'
+          ]
+        },
+        {
+          heading: 'Post Format',
+          items: [
+            'Hook line (first 2 lines must compel "see more" click).',
+            'Body: short paragraphs, line breaks, numbered insights.',
+            'End with open question to drive comments (LinkedIn algorithm boost).'
+          ]
+        },
+        {
+          heading: 'Distribution',
+          items: [
+            'Post from founder / lead dev account for authentic reach.',
+            'Reshare from Mem0 company page; tag relevant dev communities.',
+            'Engage with every comment in the first hour to maximise reach.'
+          ]
+        }
+      ],
+      tags: ['Thought Leadership', 'Founder Post', 'Developer Audience', 'Engagement Hook']
+    },
+    step5: {
+      badge: '✉️ Step 5 — Email Outreach',
+      color: '#34d399',
+      title: 'Personalized Partnership Email',
+      sections: [
+        {
+          heading: 'Email Structure',
+          items: [
+            'Subject: Short + curiosity-driven, e.g. "Quick idea for your AI content 🧠"',
+            'Para 1: Genuine compliment tied to their specific content (not generic).',
+            'Para 2: One-sentence Mem0 pitch + concrete mutual benefit.',
+            'CTA: Single clear ask — a 15-min call or a free trial + collab proposal.'
+          ]
+        },
+        {
+          heading: 'Personalization Signals',
+          items: [
+            'Reference a post, video, or tweet they published about AI/memory.',
+            'Show you know their audience — "your followers who build with LangChain...".',
+            'Mention the reel/carousel you already created as a ready-made asset.'
+          ]
+        },
+        {
+          heading: 'Follow-Up Cadence',
+          items: [
+            'Day 0: Initial email.',
+            'Day 4: One gentle follow-up with a new value add (e.g., a data point).',
+            'Day 10: Final bump — keep it light and leave the door open.'
+          ]
+        }
+      ],
+      tags: ['Personalized', 'Partnership', 'Follow-Up Sequence', 'High-Touch']
+    },
+    outcome: {
+      badge: '🏁 Final Outcome',
+      color: '#94a3b8',
+      title: 'Developer Awareness + Adoption',
+      sections: [
+        {
+          heading: 'Success Signals',
+          items: [
+            'GitHub stars & forks spike from influencer and organic referrals.',
+            'Docs traffic increases from Instagram bio-link and LinkedIn post clicks.',
+            'Inbound partnership and integration requests from developer teams.',
+            'Free-tier signups from developers who saw reel or carousel.'
+          ]
+        },
+        {
+          heading: 'Key Metrics to Track',
+          items: [
+            'Top-of-funnel: Reel views, carousel swipes, LinkedIn impressions.',
+            'Mid-funnel: Docs page visits, GitHub repo visits, demo bookings.',
+            'Bottom-funnel: SDK installs (pip / npm), API key activations, paid conversions.'
+          ]
+        },
+        {
+          heading: 'Flywheel Effect',
+          items: [
+            'Influencer posts generate UGC → feeds back into ad creative library.',
+            'Developer adoption → case studies → more credibility for next campaign.',
+            'Memory of successful campaigns stored in... Mem0 itself. 🧠'
+          ]
+        }
+      ],
+      tags: ['Awareness', 'Adoption', 'Flywheel', 'Developer Growth']
+    }
+  };
+
+  function openModal(id) {
+    const d = data[id];
+    document.getElementById('modal-badge').textContent = d.badge;
+    document.getElementById('modal-badge').style.color = d.color;
+    document.getElementById('modal-title').textContent = d.title;
+
+    let html = '';
+    d.sections.forEach(sec => {
+      html += `<div class="modal-section">
+        <h4>${sec.heading}</h4>
+        <ul>${sec.items.map(i => `<li>${i}</li>`).join('')}</ul>
+      </div>`;
+    });
+
+    html += `<div class="modal-tags">${d.tags.map(t => `<span class="tag">${t}</span>`).join('')}</div>`;
+    document.getElementById('modal-body').innerHTML = html;
+    document.getElementById('overlay').classList.add('active');
+    document.getElementById('modal').querySelector('.modal-close').focus();
+  }
+
+  function closeModal() {
+    document.getElementById('overlay').classList.remove('active');
+  }
+
+  function closeOnOverlay(e) {
+    if (e.target === document.getElementById('overlay')) closeModal();
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeModal();
+  });
+
+  // Keyboard accessibility for nodes
+  document.querySelectorAll('.node').forEach(node => {
+    node.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); node.click(); }
+    });
+  });
+</script>
+</body>
+</html>
